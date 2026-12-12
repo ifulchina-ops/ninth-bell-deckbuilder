@@ -5,7 +5,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const outDir = process.env.OUTPUT_DIR || "/output";
+const outDir =
+  process.env.MAKEFUN_OUTPUT_DIR || process.env.OUTPUT_DIR || "/output";
 
 const gameHtml = readFileSync(join(root, "game", "index.html"), "utf8");
 const shots = ["1-title.jpg", "2-map.jpg", "3-combat.jpg", "4-reward.jpg"]
