@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Ninth Bell — a roguelike deckbuilder</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#06222b;color:#f3e9cf;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+#app{width:1280px;height:800px;margin:0 auto;position:relative;background:
+ radial-gradient(900px 500px at 50% -10%,#14586b 0%,transparent 60%),
+ radial-gradient(700px 420px at 85% 110%,#0d3d4d 0%,transparent 60%),
+ linear-gradient(180deg,#082f3c,#04161d)}
+.glass{position:absolute;inset:0;opacity:.16;pointer-events:none;background:
+ repeating-linear-gradient(115deg,transparent 0 118px,#d9a441 118px 120px),
+ repeating-linear-gradient(25deg,transparent 0 148px,#2e8fa3 148px 150px)}
+header{height:64px;display:flex;align-items:center;gap:18px;padding:0 22px;border-bottom:2px solid #d9a44155;background:#04161dcc}
+h1{font-size:26px;letter-spacing:3px;color:#f0c75e;text-shadow:0 2px 10px #000}
+.sub{font-size:12px;letter-spacing:2px;color:#9fd4de;text-transform:uppercase}
+.stat{margin-left:auto;display:flex;gap:10px}
+.pill{background:#0a3644;border:1px solid #d9a44188;border-radius:999px;padding:6px 14px;font-size:15px}
+.pill b{color:#f0c75e}
+#stage{position:relative;height:736px}
+.screen{position:absolute;inset:0;padding:26px 34px;display:none}
+.screen.on{display:block}
+h2{font-size:30px;color:#f0c75e;letter-spacing:2px;margin-bottom:6px}
+.lede{color:#cfe8ec;font-size:16px;margin-bottom:18px;max-width:900px;line-height:1.45}
+button{font-family:inherit;cursor:pointer}
+.big{background:linear-gradient(180deg,#e8b64c,#b97e1e);color:#241703;border:0;border-radius:10px;
+ padding:13px 30px;font-size:18px;font-weight:bold;letter-spacing:1px;box-shadow:0 6px 18px #000a}
+.big:hover{filter:brightness(1.12)}
+/* map */
+#mapwrap{display:flex;gap:30px}
+#map{position:relative;width:760px;height:600px;background:#06263099;border:1px solid #d9a44155;border-radius:16px}
+.node{position:absolute;width:54px;height:54px;border-radius:50%;transform:translate(-50%,-50%);
+ display:flex;align-items:center;justify-content:center;font-size:24px;background:#0d4254;
+ border:2px solid #7fb6c2;color:#eaf7f9;z-index:2}
+.node.avail{border-color:#f0c75e;box-shadow:0 0 0 4px #f0c75e33,0 0 22px #f0c75e88;cursor:pointer;animation:pulse 1.4s infinite}
+.node.done{opacity:.38}.node.boss{width:74px;height:74px;font-size:36px;background:#4d1f2e;border-color:#e86a92}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #f0c75e22,0 0 30px #f0c75e}}
+#mapside{flex:1}
+.legend div{margin:9px 0;font-size:15px;color:#d7ecef}
+.decklist{background:#06263099;border:1px solid #d9a44144;border-radius:12px;padding:12px 16px;margin-top:14px;
+ font-size:14px;line-height:1.7;max-height:300px;overflow:hidden}
+/* combat */
+#foes{display:flex;gap:26px;justify-content:center;margin:8px 0 4px}
+.foe{width:250px;text-align:center;background:#0a2e3acc;border:1px solid #e86a9266;border-radius:16px;padding:14px 12px 12px;position:relative}
+.foe .art{font-size:74px;line-height:1.1;filter:drop-shadow(0 8px 12px #000)}
+.foe h3{color:#ffb3c6;letter-spacing:1px}
+.intent{display:inline-block;background:#5b1530;border:1px solid #e86a92;color:#ffd7e2;border-radius:999px;
+ padding:3px 12px;font-size:14px;margin:6px 0}
+.bar{height:16px;background:#12262c;border-radius:8px;overflow:hidden;border:1px solid #000}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#c73e5f,#e86a92);transition:width .35s}
+.bar.hp i{background:linear-gradient(90deg,#3fae6a,#7ee2a0)}
+.bar.en i{background:linear-gradient(90deg,#d9a441,#f0c75e)}
+.hptext{font-size:13px;margin-top:3px;color:#eaf7f9}
+#hero{display:flex;gap:22px;align-items:center;justify-content:center;margin-top:6px}
+#heroart{font-size:64px;filter:drop-shadow(0 8px 12px #000)}
+.herobox{width:300px;background:#0a3644cc;border:1px solid #d9a44166;border-radius:14px;padding:10px 14px}
+#energy{font-size:26px;color:#f0c75e;letter-spacing:2px}
+#log{height:44px;text-align:center;color:#cfe8ec;font-size:15px;font-style:italic;padding-top:8px}
+#hand{display:flex;gap:14px;justify-content:center;align-items:flex-end;height:238px;padding-bottom:6px}
+.card{width:158px;height:222px;border-radius:14px;padding:10px 11px;position:relative;cursor:pointer;
+ background:linear-gradient(180deg,#fdf6dd,#e8d9ae);color:#2b2110;border:3px solid #b97e1e;
+ box-shadow:0 10px 22px #000b;transition:transform .15s}
+.card:hover{transform:translateY(-16px) rotate(-1deg)}
+.card.off{opacity:.45;cursor:default}.card.off:hover{transform:none}
+.card .cost{position:absolute;top:-12px;left:-12px;width:38px;height:38px;border-radius:50%;
+ background:radial-gradient(circle at 35% 30%,#ffe9a8,#d9a441 70%);border:2px solid #7a5410;
+ display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:bold}
+.card h4{font-size:16px;text-align:center;margin:2px 0 4px}
+.card .type{text-align:center;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#7a5410}
+.card .art{font-size:44px;text-align:center;margin:8px 0 4px}
+.card p{font-size:13.5px;line-height:1.35;text-align:center}
+.card.atk{border-color:#a8324f}.card.skl{border-color:#2e7d8f}.card.pow{border-color:#6d4fa1}
+.pile{position:absolute;bottom:18px;background:#0a3644;border:1px solid #d9a44188;border-radius:10px;
+ padding:8px 14px;font-size:15px}
+#drawpile{left:22px}#discardpile{right:22px}
+#endturn{position:absolute;right:22px;bottom:120px}
+/* reward */
+#choices{display:flex;gap:22px;justify-content:center;margin-top:26px}
+#choices .card{width:190px;height:268px}
+#choices .card p{font-size:15px}
+.center{text-align:center}
+.bigart{font-size:120px;text-align:center;margin:30px 0 10px;filter:drop-shadow(0 12px 18px #000)}
+.kbd{background:#123;border:1px solid #7fb6c2;border-radius:5px;padding:0 7px;font-size:13px}
+</style></head><body>
+<div id="app"><div class="glass"></div>
+<header><div><h1>🔔 THE NINTH BELL</h1><div class="sub">a roguelike deckbuilder</div></div>
+<div class="stat">
+ <span class="pill">❤️ <b id="s-hp">72/72</b></span>
+ <span class="pill">🃏 Deck <b id="s-deck">10</b></span>
+ <span class="pill">🪙 <b id="s-gold">50</b></span>
+ <span class="pill">🏯 Floor <b id="s-floor">—</b></span>
+</div></header>
+<div id="stage">
+ <section class="screen on" id="scr-title">
+  <div class="bigart">🔔</div>
+  <h2 class="center">Eight bells have tolled. The ninth is yours to silence.</h2>
+  <p class="lede center" style="margin:14px auto 26px">Climb the clockwork cathedral floor by floor. Draft cards after every
+  fight, read enemy intents, spend your 3 energy wisely — and face the Bellkeeper at the top.
+  Every run is different; death is permanent.</p>
+  <div class="center"><button class="big" id="btn-start">▶ &nbsp;Begin the Climb</button></div>
+  <p class="lede center" style="margin:26px auto 0;font-size:14px">Click a glowing room to advance · click cards to play ·
+  <span class="kbd">E</span> end turn · <span class="kbd">1–5</span> play card</p>
+ </section>
+ <section class="screen" id="scr-map">
+  <h2>The Cathedral Ascent</h2><p class="lede" id="map-lede">Choose your next room — the glowing bells are within reach.</p>
+  <div id="mapwrap"><div id="map"></div><div id="mapside">
+   <div class="legend">
+    <div>⚔️ Battle &nbsp;·&nbsp; 💀 Elite (harder, better loot)</div>
+    <div>🔥 Rest — heal or upgrade a card</div>
+    <div>❓ Mystery &nbsp;·&nbsp; 🛒 Merchant &nbsp;·&nbsp; 👑 The Bellkeeper</div>
+   </div>
+   <div class="decklist"><b style="color:#f0c75e">Your deck</b><div id="deck-names"></div></div>
+  </div></div>
+ </section>
+ <section class="screen" id="scr-combat">
+  <div id="foes"></div>
+  <div id="hero"><div id="heroart">🧙</div>
+   <div class="herobox"><b>You, the Bellringer</b> <span id="blocktag"></span>
+    <div class="bar hp"><i id="hero-hpbar"></i></div><div class="hptext" id="hero-hptext"></div>
+    <div id="energy"></div></div>
+   <div class="herobox" style="width:230px"><b>Turn <span id="turnno">1</span></b>
+    <div class="hptext" id="combat-note">Play cards, then end your turn.</div></div>
+  </div>
+  <div id="log"></div>
+  <div id="hand"></div>
+  <div class="pile" id="drawpile"></div><div class="pile" id="discardpile"></div>
+  <button class="big" id="endturn">End Turn ⏭</button>
+ </section>
+ <section class="screen" id="scr-reward">
+  <h2 class="center" id="reward-title">Victory!</h2>
+  <p class="lede center" id="reward-lede" style="margin:8px auto"></p>
+  <div id="choices"></div>
+  <div class="center" style="margin-top:28px"><button class="big" id="btn-skip">Skip — take 🪙 15 instead</button></div>
+ </section>
+ <section class="screen" id="scr-event">
+  <div class="bigart" id="event-art">🔥</div>
+  <h2 class="center" id="event-title"></h2>
+  <p class="lede center" id="event-text" style="margin:12px auto 24px"></p>
+  <div class="center" id="event-btns" style="display:flex;gap:16px;justify-content:center"></div>
+ </section>
+ <section class="screen" id="scr-end">
+  <div class="bigart" id="end-art">👑</div>
+  <h2 class="center" id="end-title"></h2>
+  <p class="lede center" id="end-text" style="margin:14px auto 26px"></p>
+  <div class="center"><button class="big" id="btn-again">↻ &nbsp;New Run</button></div>
+ </section>
+</div></div>
+<script>
+"use strict";
+let seed=(Date.now()%2147483647)||1;
+const rnd=()=> (seed=(seed*48271)%2147483647)/2147483647;
+const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1));
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const $=id=>document.getElementById(id);
+const CARDS={
+ strike:{n:"Strike",t:"atk",c:1,art:"🗡️",txt:"Deal 6 damage.",dmg:6},
+ defend:{n:"Defend",t:"skl",c:1,art:"🛡️",txt:"Gain 5 Block.",blk:5},
+ bellring:{n:"Bell Ring",t:"atk",c:1,art:"🔔",txt:"Deal 4 damage. Draw 1 card.",dmg:4,draw:1},
+ heavy:{n:"Heavy Peal",t:"atk",c:2,art:"💥",txt:"Deal 14 damage.",dmg:14},
+ ward:{n:"Stained Ward",t:"skl",c:1,art:"🪟",txt:"Gain 8 Block.",blk:8},
+ surge:{n:"Cog Surge",t:"skl",c:0,art:"⚙️",txt:"Gain 1 Energy. Draw 1 card.",energy:1,draw:1},
+ venom:{n:"Verdigris Venom",t:"atk",c:1,art:"🧪",txt:"Apply 4 Poison.",poison:4},
+ chime:{n:"Twin Chime",t:"atk",c:1,art:"🎵",txt:"Deal 3 damage twice.",dmg:3,hits:2},
+ anthem:{n:"Anthem of Gears",t:"pow",c:2,art:"🎼",txt:"Power: +2 damage on every attack.",str:2},
+ mend:{n:"Candle Mend",t:"skl",c:1,art:"🕯️",txt:"Heal 4 HP. Gain 4 Block.",heal:4,blk:4},
+ avalanche:{n:"Avalanche of Bells",t:"atk",c:3,art:"🌋",txt:"Deal 9 damage to ALL enemies.",dmg:9,all:true},
+ echo:{n:"Echo Chamber",t:"skl",c:1,art:"🌀",txt:"Draw 3 cards.",draw:3},
+};
+const POOL=Object.keys(CARDS).filter(k=>k!=="strike"&&k!=="defend");
+const FOES=[
+ {n:"Cog Sprite",art:"👺",hp:26,moves:[["⚔️ Attack 6",6,0],["⚔️ Attack 4 · 🛡️ 4",4,4]]},
+ {n:"Rust Wraith",art:"👻",hp:34,moves:[["⚔️ Attack 8",8,0],["🛡️ Guard 8",0,8],["⚔️ Attack 5 ×2",10,0]]},
+ {n:"Gargoyle",art:"🦇",hp:44,moves:[["⚔️ Attack 11",11,0],["⚔️ Attack 7 · 🛡️ 6",7,6]]},
+ {n:"Choir Horror",art:"🎭",hp:52,moves:[["⚔️ Attack 9",9,0],["⚔️ Attack 13",13,0],["🛡️ Guard 10",0,10]]},
+ {n:"Elite: Gear Knight",art:"♞",hp:68,moves:[["⚔️ Attack 14",14,0],["⚔️ Attack 8 · 🛡️ 8",8,8]]},
+ {n:"👑 THE BELLKEEPER",art:"👹",hp:118,moves:[["⚔️ Attack 16",16,0],["⚔️ Attack 10 ×2",20,0],["🛡️ Guard 14",0,14],["⚔️ Attack 12 · 🛡️ 6",12,6]]},
+];
+let S;
+function newRun(){
+ S={hp:72,maxhp:72,gold:50,floor:0,deck:["strike","strike","strike","strike","strike",
+   "defend","defend","defend","defend","bellring"],node:null,map:[],done:new Set(),kills:0};
+ const kinds=["fight","fight","fight","elite","rest","mystery","shop","fight"];
+ for(let f=0;f<8;f++){const row=[];const cols=f===0?1:ri(2,3);
+  for(let i=0;i<cols;i++)row.push({id:f+"-"+i,floor:f,kind:f===0?"fight":pick(kinds),
+   x:cols===1?380:150+i*(460/(cols-1))+ri(-24,24),y:548-f*62});
+  S.map.push(row);}
+ S.map.push([{id:"boss",floor:8,kind:"boss",x:380,y:44}]);
+ S.avail=new Set(S.map[0].map(n=>n.id));
+ show("scr-title");hud();
+}
+function hud(){$("s-hp").textContent=S.hp+"/"+S.maxhp;$("s-deck").textContent=S.deck.length;
+ $("s-gold").textContent=S.gold;$("s-floor").textContent=S.floor?S.floor+" / 9":"—";}
+function show(id){document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("on",e.id===id));hud();}
+/* ---------- map ---------- */
+const ICON={fight:"⚔️",elite:"💀",rest:"🔥",mystery:"❓",shop:"🛒",boss:"👑"};
+function renderMap(){
+ show("scr-map");const m=$("map");m.innerHTML="";
+ let svg='<svg width="760" height="600" style="position:absolute;inset:0">';
+ for(let f=0;f<S.map.length-1;f++)for(const a of S.map[f])for(const b of S.map[f+1])
+  svg+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#d9a44155" stroke-width="2" stroke-dasharray="5 6"/>`;
+ m.innerHTML=svg+"</svg>";
+ for(const row of S.map)for(const n of row){
+  const d=document.createElement("div");
+  d.className="node"+(n.kind==="boss"?" boss":"")+(S.done.has(n.id)?" done":S.avail.has(n.id)?" avail":"");
+  d.style.left=n.x+"px";d.style.top=n.y+"px";d.textContent=ICON[n.kind];d.title=n.kind;
+  if(S.avail.has(n.id))d.onclick=()=>enterNode(n);
+  m.appendChild(d);}
+ const counts={};S.deck.forEach(k=>counts[k]=(counts[k]||0)+1);
+ $("deck-names").innerHTML=Object.entries(counts)
+  .map(([k,v])=>`${CARDS[k].art} ${CARDS[k].n} ×${v}`).join("<br>");
+}
+function enterNode(n){
+ S.node=n;S.floor=n.floor+1;S.done.add(n.id);
+ S.avail=new Set((S.map[n.floor+1]||[]).map(x=>x.id));hud();
+ if(n.kind==="fight"||n.kind==="elite"||n.kind==="boss")startCombat(n);
+ else if(n.kind==="rest")event("🔥","A Quiet Belfry","Candlelight, warm stone, a moment to breathe.",
+   [["❤️ Rest — heal 22 HP",()=>{S.hp=Math.min(S.maxhp,S.hp+22);renderMap();}],
+    ["🔨 Forge — upgrade: +6 max HP & heal 6",()=>{S.maxhp+=6;S.hp+=6;renderMap();}]]);
+ else if(n.kind==="shop")event("🛒","The Merchant of Cogs","“Fine cards, bellringer. Fifty gold, no refunds.”",
+   [["🃏 Buy a random card (🪙 50)",()=>{if(S.gold>=50){S.gold-=50;S.deck.push(pick(POOL));}renderMap();}],
+    ["❤️ Buy a tonic — heal 18 (🪙 30)",()=>{if(S.gold>=30){S.gold-=30;S.hp=Math.min(S.maxhp,S.hp+18);}renderMap();}],
+    ["Leave",renderMap]]);
+ else{const r=rnd();
+  if(r<.4)event("❓","A Singing Stairwell","The steps hum an old hymn. You feel steadier.",
+    [["🎵 Listen — heal 12 HP",()=>{S.hp=Math.min(S.maxhp,S.hp+12);renderMap();}]]);
+  else if(r<.75)event("❓","A Fallen Ringer","His satchel holds gold — and a card, still warm.",
+    [["🎒 Take 🪙 40 + a card",()=>{S.gold+=40;S.deck.push(pick(POOL));renderMap();}]]);
+  else event("❓","An Ambush of Crows!","They were waiting in the rafters all along.",
+    [["⚔️ Fight!",()=>startCombat({kind:"fight",floor:n.floor})]]);}
+}
+function event(art,title,text,btns){
+ show("scr-event");$("event-art").textContent=art;$("event-title").textContent=title;
+ $("event-text").textContent=text;const b=$("event-btns");b.innerHTML="";
+ for(const[label,fn]of btns){const x=document.createElement("button");
+  x.className="big";x.textContent=label;x.onclick=fn;b.appendChild(x);}
+}
+/* ---------- combat ---------- */
+let C;
+function startCombat(n){
+ const tier=n.kind==="boss"?5:n.kind==="elite"?4:Math.min(3,Math.floor(n.floor/2)+ri(0,1));
+ const count=n.kind==="boss"||n.kind==="elite"?1:(n.floor>=2&&rnd()<.45?2:1);
+ C={foes:[],draw:shuffle([...S.deck]),hand:[],discard:[],energy:3,block:0,str:0,turn:1,kind:n.kind};
+ for(let i=0;i<count;i++){const f=FOES[Math.max(0,tier-(i?1:0))];
+  C.foes.push({n:f.n,art:f.art,hp:f.hp+ri(0,6),max:f.hp+6,blk:0,poison:0,moves:f.moves,intent:pick(f.moves)});}
+ show("scr-combat");drawCards(5);
+ log(count>1?"Two foes bar the stair! Read their intents.":"A foe bars the stair! Read its intent.");
+ renderCombat();
+}
+function drawCards(k){for(let i=0;i<k;i++){
+ if(!C.draw.length){C.draw=shuffle(C.discard);C.discard=[];}
+ if(C.draw.length)C.hand.push(C.draw.pop());}}
+function log(t){$("log").textContent=t;}
+function renderCombat(){
+ $("foes").innerHTML=C.foes.map(f=>`<div class="foe"><div class="art">${f.art}</div><h3>${f.n}</h3>
+  <span class="intent">Intent: ${f.intent[0]}</span>
+  <div class="bar"><i style="width:${Math.max(0,f.hp/f.max*100)}%"></i></div>
+  <div class="hptext">❤️ ${Math.max(0,f.hp)}/${f.max}${f.blk?" · 🛡️ "+f.blk:""}${f.poison?" · 🧪 "+f.poison:""}</div></div>`).join("");
+ $("hero-hpbar").style.width=(S.hp/S.maxhp*100)+"%";
+ $("hero-hptext").textContent=`❤️ ${S.hp}/${S.maxhp}`;
+ $("blocktag").textContent=C.block?"· 🛡️ Block "+C.block:"";
+ $("energy").textContent="⚡".repeat(C.energy)+"○".repeat(Math.max(0,3-C.energy))+"  Energy "+C.energy+"/3";
+ $("turnno").textContent=C.turn;
+ $("drawpile").textContent="🂠 Draw pile: "+C.draw.length;
+ $("discardpile").textContent="🗑️ Discard: "+C.discard.length;
+ $("hand").innerHTML="";
+ C.hand.forEach((k,i)=>{const c=CARDS[k];const d=document.createElement("div");
+  d.className="card "+c.t+(c.c>C.energy?" off":"");
+  d.innerHTML=`<div class="cost">${c.c}</div><h4>${c.n}</h4><div class="type">${{atk:"Attack",skl:"Skill",pow:"Power"}[c.t]}</div>
+   <div class="art">${c.art}</div><p>${c.txt}</p>`;
+  d.onclick=()=>playCard(i);$("hand").appendChild(d);});
+ hud();
+}
+function hurtFoe(f,dmg){const absorbed=Math.min(f.blk,dmg);f.blk-=absorbed;f.hp-=(dmg-absorbed);}
+function playCard(i){
+ const k=C.hand[i],c=CARDS[k];if(!c||c.c>C.energy)return;
+ C.energy-=c.c;C.hand.splice(i,1);C.discard.push(k);
+ const alive=C.foes.filter(f=>f.hp>0);
+ if(c.dmg){const targets=c.all?alive:[alive[0]];
+  for(const f of targets)for(let h=0;h<(c.hits||1);h++)hurtFoe(f,c.dmg+C.str);}
+ if(c.poison&&alive[0])alive[0].poison+=c.poison;
+ if(c.blk)C.block+=c.blk;
+ if(c.heal)S.hp=Math.min(S.maxhp,S.hp+c.heal);
+ if(c.energy)C.energy+=c.energy;
+ if(c.str)C.str+=c.str;
+ if(c.draw)drawCards(c.draw);
+ log(`You play ${c.n}.`);
+ C.foes=C.foes.filter(f=>f.hp>0);
+ if(!C.foes.length)return victory();
+ renderCombat();
+}
+function endTurn(){
+ C.discard.push(...C.hand);C.hand=[];
+ for(const f of C.foes){if(f.poison){f.hp-=f.poison;f.poison=Math.max(0,f.poison-1);}}
+ C.foes=C.foes.filter(f=>f.hp>0);
+ if(!C.foes.length)return victory();
+ let dmg=0;for(const f of C.foes){dmg+=f.intent[1];f.blk+=f.intent[2];f.intent=pick(f.moves);}
+ const taken=Math.max(0,dmg-C.block);S.hp-=taken;C.block=0;
+ if(S.hp<=0)return defeat();
+ C.turn++;C.energy=3;drawCards(5);
+ log(taken?`The foe strikes for ${dmg} — you take ${taken}.`:"Your Block absorbs every blow!");
+ renderCombat();
+}
+function victory(){
+ S.kills++;const gold=C.kind==="boss"?0:C.kind==="elite"?ri(35,55):ri(15,30);S.gold+=gold;
+ if(C.kind==="boss")return endGame(true);
+ show("scr-reward");
+ $("reward-title").textContent=C.kind==="elite"?"💀 Elite Slain!":"⚔️ Victory!";
+ $("reward-lede").textContent=`You claim 🪙 ${gold}. Choose a card to add to your deck:`;
+ const ch=$("choices");ch.innerHTML="";
+ shuffle([...POOL]).slice(0,3).forEach(k=>{const c=CARDS[k];const d=document.createElement("div");
+  d.className="card "+c.t;
+  d.innerHTML=`<div class="cost">${c.c}</div><h4>${c.n}</h4><div class="type">${{atk:"Attack",skl:"Skill",pow:"Power"}[c.t]}</div>
+   <div class="art">${c.art}</div><p>${c.txt}</p>`;
+  d.onclick=()=>{S.deck.push(k);renderMap();};ch.appendChild(d);});
+ $("btn-skip").onclick=()=>{S.gold+=15;renderMap();};
+ hud();
+}
+function defeat(){endGame(false);}
+function endGame(won){
+ show("scr-end");
+ $("end-art").textContent=won?"👑":"💀";
+ $("end-title").textContent=won?"The Ninth Bell Falls Silent":"The Bells Toll for You";
+ $("end-text").textContent=won
+  ?`The Bellkeeper crumbles into cogs and candlewax. You climbed all 9 floors, slew ${S.kills} foes, and finished with ${S.hp} HP and a ${S.deck.length}-card deck. Dawn breaks over the cathedral.`
+  :`You fell on floor ${S.floor} of 9, having slain ${S.kills} foes. The cathedral keeps your deck — draft wiser next run.`;
+}
+$("btn-start").onclick=renderMap;
+$("btn-again").onclick=newRun;
+$("endturn").onclick=endTurn;
+document.addEventListener("keydown",e=>{
+ if(!$("scr-combat").classList.contains("on"))return;
+ if(e.key==="e"||e.key==="E")endTurn();
+ const i=parseInt(e.key)-1;if(i>=0&&i<C.hand.length)playCard(i);});
+newRun();
+</script></body></html>
